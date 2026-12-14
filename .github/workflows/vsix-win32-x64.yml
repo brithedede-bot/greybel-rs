@@ -1,0 +1,53 @@
+name: Greybel VS Windows x64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          reman: 'false'
+          rust-targets: x86_64-pc-windows-msvc
+          cache-key: x86_64-pc-windows-msvc
+      - run: cargo test --locked --manifest-path greybel/rs/Cargo.toml -p greybel-bundler
+      - run: node apps/ts/greybel-vs/scripts/build-binaries.cjs --target win32-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-win32-x64
+          path: apps/ts/greybel-vs/dist/bin/*.exe
+          if-no-files-found: error
+
+  vsix:
+    needs: native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          wasm: 'true'
+          node: 'true'
+      - run: cargo reman run build --language typescript
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-win32-x64
+          path: out/native/win32-x64
+      - working-directory: apps/ts/greybel-vs
+        run: |
+          node scripts/package.cjs win32-x64 --binaries ../../../out/native
+          unzip -t ./*.vsix extension/dist/bin/greybel-builder.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: greybel-vs-win32-x64
+          path: apps/ts/greybel-vs/*.vsix
+          if-no-files-found: error

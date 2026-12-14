@@ -47,8 +47,27 @@ impl ScriptTemplate {
 pub(crate) struct GreyScriptText;
 
 impl GreyScriptText {
+    pub(crate) fn escape(character: char) -> Option<&'static str> {
+        match character {
+            '"' => Some("\"\""),
+            '\r' => Some("\"+char(13)+\""),
+            '\n' => Some("\"+char(10)+\""),
+            _ => None,
+        }
+    }
+
     pub(crate) fn quote(text: &str) -> String {
-        format!("\"{}\"", text.replace('"', "\"\""))
+        let mut quoted = String::with_capacity(text.len() + 2);
+        quoted.push('"');
+        for character in text.chars() {
+            if let Some(escape) = Self::escape(character) {
+                quoted.push_str(escape);
+            } else {
+                quoted.push(character);
+            }
+        }
+        quoted.push('"');
+        quoted
     }
 
     pub(crate) fn list<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
