@@ -29,6 +29,15 @@ impl<'a> Installer<'a> {
 
     pub fn scripts(&self) -> Result<Vec<InstallerScript>> {
         let header = self.header();
+        let footer = self.footer();
+        let required_chars = CharCount::of(&header) + CharCount::of(&footer);
+        if required_chars > self.max_chars {
+            return Err(BuildError::MaxCharsTooSmall {
+                max_chars: self.max_chars,
+                required_chars,
+            });
+        }
+
         let mut chunks: Vec<String> = Vec::new();
         let mut current = header.clone();
 
@@ -51,11 +60,13 @@ impl<'a> Installer<'a> {
                     position
                 };
 
-                if end == position && position < content.len() || available_chars <= overhead {
+                if available_chars < overhead || (end == position && position < content.len()) {
                     if current == header {
                         return Err(BuildError::MaxCharsTooSmall {
                             max_chars: self.max_chars,
-                            required_chars: CharCount::of(&header) + overhead + 1,
+                            required_chars: CharCount::of(&header)
+                                + overhead
+                                + content.next_width(position),
                         });
                     }
 
@@ -77,8 +88,6 @@ impl<'a> Installer<'a> {
                 current.clone_from(&header);
             }
         }
-
-        let footer = self.footer();
 
         if CharCount::of(&current) + CharCount::of(&footer) > self.max_chars {
             chunks.push(std::mem::take(&mut current) + Self::SELF_DELETE);

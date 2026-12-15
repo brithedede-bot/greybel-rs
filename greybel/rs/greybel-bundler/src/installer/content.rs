@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use crate::scripts::GreyScriptText;
+
 #[derive(Debug, Clone)]
 pub(crate) struct InstallerContent {
     text: String,
@@ -33,8 +35,9 @@ impl InstallerContent {
                 continue;
             }
 
-            if character == '"' {
-                text.push_str("\"\"");
+            // Keep each complete expression indivisible when splitting the encoded text.
+            if let Some(escape) = GreyScriptText::escape(character) {
+                text.push_str(escape);
                 escapes.push(start..text.len());
             } else {
                 text.push(character);
@@ -52,6 +55,16 @@ impl InstallerContent {
 
     pub(crate) fn slice(&self, range: Range<usize>) -> &str {
         &self.text[range]
+    }
+
+    pub(crate) fn next_width(&self, from: usize) -> usize {
+        let index = self.escapes.partition_point(|escape| escape.start < from);
+        if let Some(escape) = self.escapes.get(index)
+            && escape.start == from
+        {
+            return self.text[escape.clone()].encode_utf16().count();
+        }
+        self.text[from..].chars().next().map_or(0, char::len_utf16)
     }
 
     pub(crate) fn cut(&self, from: usize, budget: usize) -> usize {
